@@ -17,7 +17,7 @@ pi install npm:pi-web-access
 3. llm api
 更改 `~/.pi/agent/models.json` 和 `~/.pi/agent/settings.json` 。
 有一些供应商直接设置对应的环境变量就行，比如 OPENCODE_API_KEY，https://pi-doc.com/docs/latest/providers#%E7%8E%AF%E5%A2%83%E5%8F%98%E9%87%8F%E6%88%96-auth-%E6%96%87%E4%BB%B6；
-暂时未发现能支持 openai-response，对于一些供应商，此时使用anthropic-messages的api设置。
+`zy-api-gpt` 使用 OpenAI Responses API（`openai-responses`），需要设置 `ZYAPI_GPT_API_KEY` 环境变量。
 
 ```JSON
 # ~/.pi/agent/models.json
@@ -62,6 +62,37 @@ pi install npm:pi-web-access
             "output": 6,
             "cacheRead": 0.5,
             "cacheWrite": 0
+          }
+        }
+      ]
+    },
+    "zy-api-gpt": {
+      "baseUrl": "https://image.yydsapi.uno/v1",
+      "api": "openai-responses",
+      "apiKey": "$ZYAPI_GPT_API_KEY",
+      "authHeader": true,
+      "models": [
+        {
+          "id": "gpt-6.2-sol",
+          "name": "gpt-6.2-sol",
+          "reasoning": true,
+          "input": ["text", "image"],
+          "contextWindow": 272000,
+          "maxTokens": 128000,
+          "thinkingLevelMap": {
+            "off": null,
+            "minimal": null,
+            "low": "low",
+            "medium": "medium",
+            "high": "high",
+            "xhigh": "xhigh",
+            "max": "max"
+          },
+          "cost": {
+            "input": 0.36,
+            "output": 1.80,
+            "cacheRead": 0.018,
+            "cacheWrite": 0.90
           }
         }
       ]
@@ -184,4 +215,3 @@ pi install npm:pi-web-access
   "theme": "dark"
 }
 ```
-
