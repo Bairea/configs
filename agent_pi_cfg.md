@@ -17,7 +17,7 @@ pi install npm:pi-web-access
 3. llm api
 更改 `~/.pi/agent/models.json` 和 `~/.pi/agent/settings.json` 。
 有一些供应商直接设置对应的环境变量就行，比如 OPENCODE_API_KEY，https://pi-doc.com/docs/latest/providers#%E7%8E%AF%E5%A2%83%E5%8F%98%E9%87%8F%E6%88%96-auth-%E6%96%87%E4%BB%B6；
-`zy-api-gpt` 使用 OpenAI Responses API（`openai-responses`），需要设置 `ZYAPI_GPT_API_KEY` 环境变量。
+`zy-api-gpt` 使用 OpenAI Responses API（`openai-responses`），需要设置 `ZYAPI_GPT_API_KEY` 环境变量；`zy-api-ds` 使用 OpenAI Completions API（`openai-completions`），需要设置 `ZYAPI_DS_API_KEY` 环境变量。
 
 ```JSON
 # ~/.pi/agent/models.json
@@ -93,6 +93,45 @@ pi install npm:pi-web-access
             "output": 1.80,
             "cacheRead": 0.018,
             "cacheWrite": 0.90
+          }
+        }
+      ]
+    },
+    "zy-api-ds": {
+      "baseUrl": "https://image.yydsapi.uno/v1",
+      "api": "openai-completions",
+      "apiKey": "$ZYAPI_DS_API_KEY",
+      "authHeader": true,
+      "models": [
+        {
+          "id": "deepseek-v4.1-flash",
+          "name": "DeepSeek V4.1 Flash",
+          "reasoning": true,
+          "input": ["text", "image"],
+          "contextWindow": 1000000,
+          "maxTokens": 384000,
+          "thinkingLevelMap": {
+            "off": null,
+            "minimal": null,
+            "low": "low",
+            "medium": null,
+            "high": "high",
+            "xhigh": null,
+            "max": "max"
+          },
+          "compat": {
+            "supportsStore": false,
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": true,
+            "maxTokensField": "max_tokens",
+            "requiresReasoningContentOnAssistantMessages": true,
+            "thinkingFormat": "deepseek"
+          },
+          "cost": {
+            "input": 0.32,
+            "output": 1.28,
+            "cacheRead": 0.0064,
+            "cacheWrite": 0
           }
         }
       ]
@@ -201,6 +240,7 @@ pi install npm:pi-web-access
 > - `models.json` 实际只启用 `zy-api` / `open-design` / `deepseek`（`command-code`、`longcat`、`opencode-go` 已移出本机配置，需要时可从 git 历史加回）。
 > - `zy-api.baseUrl` 已改为 `https://image.yydsapi.uno`（与 dsh 的 zy-api 同一 host）。
 > - `open-design` 用 `OD_API_KEY` 环境变量，本机尚未导出，使用前需 `export OD_API_KEY=...`。
+> - `zy-api-ds` 用 `ZYAPI_DS_API_KEY` 环境变量，本机尚未导出，使用前需 `export ZYAPI_DS_API_KEY=...`。
 > - ⚠️ `settings.json` 的 `defaultProvider` 仍是 `opencode-go`，但 `opencode-go` 已不在 `models.json` 里，默认值悬空，pi 启动会找不到默认供应商。请改为 `deepseek` 或 `zy-api`，或重新加回 `opencode-go`。
 
 默认设置，~/.pi/agent/settings.json
