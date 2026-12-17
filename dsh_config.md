@@ -478,24 +478,32 @@ dsh plugin --profile desktop remove <包名>
 
 两套工具抢同一类能力（授权模型也不同：内置走四级中断 + `SESSION_LOCKED` 检查，copylee 走 `request_access` 按应用授权），**不要同时启用**。要切回 copylee：`dsh plugin --profile desktop add @copylee/dsh-computer-use@1.2.5`（CLI 会把包补进 `bundles`），重启 DSH；同时把 `ui-cua` 设 `enabled: false`。
 
-若启用 copylee 版本，它的配置项（一般用默认值，`config: {}`）：
+若启用 copylee 版本（当前**未挂载**，下列 1.2.5 的键都不生效，列出来是给以后切回去时省一次翻源码）：
 
 ```yaml
 - id: copylee-computer-use
   name: "@copylee/dsh-computer-use"
   config:
-    accessMode: per-app       # per-app（按应用授权）| allow-all（不弹审批）
-    overlay: true             # 橙色光晕 + 顶部提示条（不进截图）
-    hostWindow: pet           # pet 迷你进度卡片 | card 悬浮卡片 | minimize | keep
-    autoScreenshot: true      # 每个动作后自动回传截图
+    accessMode: per-app            # per-app（按应用授权）| allow-all（不弹审批）
+    overlay: true                  # 橙色光晕 + 顶部提示条（不进截图）
+    overlayLabel: DeepSeek Harness
+    hostWindow: pet                # pet 迷你进度卡片 | card 悬浮卡片 | minimize | keep
+    autoScreenshot: true           # 每个动作后自动回传截图
+    autoScreenshotDetail: standard # standard | detailed
     settleMs: 400
     maxLongEdge: 1366
     maxPixels: 1150000
     jpegQuality: 70
-    typingMode: stream        # stream 分段粘贴 | type 逐字 | paste 一次粘贴
-    blockedApps: []           # 例如 ["alipay"]
-    nativeHelper: true        # 用 DSH 自带 koffi 在进程内截图/输入
+    keepScreenshots: 2
+    typingMode: stream             # stream 分段粘贴 | type 逐字 | paste 一次粘贴
+    blockedApps: []                # 例如 ["alipay"]
+    nativeHelper: true             # 用 DSH 自带 koffi 在进程内截图/输入
+    pauseOnUserInput: true
+    protectPasswords: true
+    windowChangeGuard: true
 ```
+
+以上默认值取自 1.2.5 的 `DEFAULTS`；另有 `sessionMode`、`defaultSessionEnabled`、`petSize`、`cardOpacity`、`reportUserActions`、`userIdleMs`、`quickSteps`、`uiaPointClick`、`restorePointer` 等键，一般不用动。
 
 踩坑：
 
@@ -517,9 +525,11 @@ dsh plugin --profile desktop remove <包名>
 - id: better-sidebar
   name: dsh-better-sidebar
   config:
-    listLimit: 1000
+    listLimit: 1000          # 文件树单层读取上限，1 起，默认 1000
+    createTimeoutMs: 120000  # 单次 side-thread 创建预算，5000–600000，默认 120000
 ```
 
+- 它的 `Config` 只有这两个键（`config.d.ts` 的 `SidebarConfig`），其余全是界面偏好（`SidebarPrefs`），存在挂载行的 volatile config 里，**不进 patch**。本机 profile 没有覆盖 `better-sidebar`，所以两项都是默认值。
 - **`fs` 路由没有工作区包含校验**：宿主用户能读写的路径它都能读写，只靠操作系统权限兜底，等同本地 shell 权限。
 - 终端由 DSH 自身提供；底部提示 "host provides no terminal capability" 说明该部署没挂 terminal controller。
 - 升级后偏好"丢了"其实是存在 `better-sidebar` 挂载行上（老 `settings.yaml` 会一次性迁移，不反向覆盖）。
@@ -537,7 +547,10 @@ dsh plugin --profile desktop remove <包名>
   config:
     renderUiTool: true    # 关掉就不注册 render_ui 工具，围栏和 panel 照常工作
     fenceFeedback: true   # 围栏 JSON 校验失败时，同一轮把错误回给模型让它自己改
+    fenceSection: full    # full（默认，主动用）| minimal（只教语法）| false（关掉提示段）
 ```
+
+本机 profile 没有覆盖 `genui`，三项都按默认（`true` / `true` / `full`）。
 
 踩坑：
 
@@ -556,6 +569,25 @@ dsh plugin --profile desktop remove <包名>
 1. 把 DSH 默认禁用的 `tool-web` 行重新启用并整块重写配置（`search: true`、`fetch: true`、查询/结果/超时/输出上限等）；
 2. 把 `web` 行的 `searchProvider` / `fetchProvider` 指向 `dsh-web-tools` / `dsh-web-tools-fetch`；
 3. `insert` 出 `id: dsh-web-tools` 的插件行。
+
+bundle 层实际写进 `tool-web` / `web` 的值（本机 profile 未覆盖这两行，原样生效）：
+
+```yaml
+- id: tool-web
+  disabled: false
+  config:
+    search: true
+    fetch: true
+    searchMaxQueries: 4
+    searchMaxResults: 8
+    searchTimeoutMs: 60000
+    fetchTimeoutMs: 30000
+    fetchMaxOutputChars: 200000
+- id: web
+  config:
+    searchProvider: dsh-web-tools
+    fetchProvider: dsh-web-tools-fetch
+```
 
 profile 的 `cordis.patch.yml` 只覆盖了插件行自身配置（见 1.3 的 `defaultProvider: exa`、回退顺序 `firecrawl → tavily → jina`、`searchRoutingPolicy: ordered`、8 家 `providerEnabled` 全开、Tavily `autoParameters: true`）。
 
@@ -604,6 +636,8 @@ profile 的 `cordis.patch.yml` 只覆盖了插件行自身配置（见 1.3 的 `
       enabled: true     # Windows 原生 toast 默认开启
 ```
 
+以上即 bundle 默认；本机 profile 没有 `notify-me` 行，所以这些值原样生效（`winToast.enabled: true`、`hostFallback` / `relay` 关闭、`allowedOrigins` 空）。改任何一个键都要整块重述，漏掉的键回落插件 JS 默认（与上面这份相同）。
+
 - 日常开关在 **设置 → Notify me**（首次安装后刷新一次页面出现）。总开关、系统通知/提示音/音量、页面打开时是否也提醒、当前对话不弹、子代理会话不提醒、点击通知回到对话等。
 - **Windows 原生 toast**：宿主默认通过 WinRT 发通知——审批两条带「同意 / 拒绝」按钮，"需要你" / "回复完成"不带按钮；首次发送时在当前用户 HKCU 注册协议处理器与 AppUserModelId（含 IconUri），不需要管理员权限。`winToast.enabled: false` 可关掉，全走页面通知通道。
 - 高级设置里的外部推送和同源 relay 走 `gateway` / `hostFallback` / `relay`；网关凭据用 `credentialsFile` 指向权限 0600 的 JSON，不要写进 patch 文件。
@@ -614,13 +648,24 @@ profile 的 `cordis.patch.yml` 只覆盖了插件行自身配置（见 1.3 的 `
 统一管理本机与项目技能：从 GitHub 安装、预览更新、备份回退；插件签名页在「插件 → 已安装 → Skills Manager」，技能管理入口在「设置 → 技能」。`README` 提到主界面侧边栏「插件 → Skills Manager 详情页」可开启侧栏直达入口，主工作区以 960px 居中展开完整面板；无论是否开启，DSH 原有「设置 → 技能」入口始终保留，两处数据实时同步。
 
 - 它会把多个 Agent 工具（DSH / Cursor / Codex / OpenCode 等）的技能目录统一登记管理，支持按技能来源与工具查看安装位置。
+- 插件行不声明 config schema，`cordis.patch.yml` 里也没有覆盖，patch 层无配置可同步；安装源、备份、更新策略都在界面里。
 - 升级后刷新页面；更新插件后建议重启 DSH。
 
 #### 7）浏览器技能：`@wxg-prc-cpg/browser-skill-dsh-plugin` 0.7.0（`browserskill`）
 
 打包官方 `browser-skill` agent skill，自动把 `~/.local/bin` 修进 `PATH`，并提供按需的 `bsk` CLI / 浏览器扩展安装引导。实际通过 DSH 的 shell 工具执行 `bsk open / click / fill / sync / close` 等命令，`bsk` daemon 会按 `DSH_SESSION_ID` 自动隔离会话作用域。
 
-- 本机 `bsk.exe` 在 `C:/Users/baizhicong/.local/bin/bsk.exe`，已配置 `bskPath` 指向它。
+生效配置只有两个键（`lib/index.d.mts` 的 `Config`；本机 profile 已按 1.3 那份 patch 覆盖 `bskPath`）：
+
+```yaml
+- id: browserskill
+  name: "@wxg-prc-cpg/browser-skill-dsh-plugin"
+  config:
+    bskPath: C:/Users/baizhicong/.local/bin/bsk.exe   # 默认 "bsk"，走 PATH
+    manageDaemon: true                                # 默认 process.platform === "win32"
+```
+
+- 本机 `bsk.exe` 在 `C:/Users/baizhicong/.local/bin/bsk.exe`，所以 `bskPath` 指向它；1.3 那份 patch 里另外六个旧键（`defaultTimeoutMs`、`maxSessions`、`observationEnabled`、`thumbnailIntervalMs`、`idleIntervalMs`、`lazyTools`）0.7.0 的 schema 不认，保留不影响启动。
 - Windows 上 `manageDaemon` 默认 `true`：DSH Desktop 运行在 Job Object 里，`bsk` 自己脱离启动会报 `os error 5`，所以由插件以 `bsk daemon start --foreground` 隐藏控制台子进程方式托管 daemon；升级 `bsk` 后要重启 DSH 让前台 daemon 重启到新二进制。
 - 更新插件：`dsh plugin --profile desktop update @wxg-prc-cpg/browser-skill-dsh-plugin --latest`，然后重启 profile。
 - 若技能未安装成功，可在会话里跑 `/browser-skill` 按引导安装 `bsk` 与浏览器扩展；扩展只由用户本人安装，不要 `sudo`。
@@ -631,10 +676,25 @@ profile 的 `cordis.patch.yml` 只覆盖了插件行自身配置（见 1.3 的 `
 
 - 余额/额度密钥优先走宿主环境变量或设置页录入；不要写进仓库文档。
 - 价格目录可官方同步；额度卡片里的隐藏项可在 "Hidden quotas" 恢复。
+- 该行没有 patch 级 config（不声明 config schema，profile 也没覆盖），开关、计划、隐藏项全在设置页，所以本文只记行为不记配置。
 
 #### 9）科研插件市场：`dsh-research` 0.4.6（`research-market`）
 
 侧边栏的精选科研插件目录（文献检索、参考文献管理、写作与审稿类插件），一键装到当前 profile。目录数据来自 `dsh-research.com` 的同一份 JSON。入口：「侧边栏 → Curated research plugins」「插件 → 已安装 → dsh-research」「设置 → Research plugins」。
+
+`research-market` 的 `Config` 键与默认值（本机 profile 未覆盖，全部按默认）：
+
+```yaml
+- id: research-market
+  name: dsh-research
+  config:
+    catalogUrl: https://dsh-research.com/v1/market.json
+    catalogUrlZh: https://dsh-research.com/v1/market.zh.json
+    allowInstall: true    # 关掉变成只读目录
+    allowRestart: true    # 关掉隐藏重启按钮
+    cacheSeconds: 900     # 目录快照复用时长，0 表示每次重取
+    timeoutMs: 8000       # 等待目录的超时，超时回落缓存
+```
 
 #### 10）上下文压缩：`billion-context` 0.1.219（`bili-native` + `bili-compaction-gate`）
 
@@ -643,6 +703,8 @@ profile 的 `cordis.patch.yml` 只覆盖了插件行自身配置（见 1.3 的 `
 - `insert` 两行：`bili-native`（包名 `billion-context`）与 `bili-compaction-gate`（包名 `billion-context/dsh-compaction-gate`）；
 - 把宿主 `compaction-basic` 设为 `auto: false`，把 `command-compact` 设为 `disabled: true`，并给 `preset-standard` / `preset-ptc` / `preset-minimal` / `preset-cordis` 注入 `biliBasicCompactionPolicy`；
 - 给 `llm-deepseek`、`llm-deepseek-account` 补上包含 `MALFORMED_RESPONSE` 的 `retryPolicy.retryableCodes`。
+
+本机 profile 没有覆盖 `bili-native` / `bili-compaction-gate` 的 `config`，`~/.dsh` 下也没有 bili 自己的配置档，全部按 bundle 默认跑。
 
 踩坑：
 
@@ -657,6 +719,29 @@ Host 拦截器，不注册模型工具，全局挂在两个工具事件上：
 - `tools/post-execute`：对成功返回的 `bash` / `grep` / `read` 文本输出按配置压缩（`readCompaction` 等可单独开关）。
 - 命令：`/rtk [show|verify|stats|clear-stats|reset|set|help]`，可运行时切 `mode`、`enabled`、`guardWhenRtkMissing`、`readCompaction`。
 - 本机装的是 `github:sleepinginsummer/dsh-rtk-optimizer` 源；`rtk` 未安装时原命令原样执行（`guardWhenRtkMissing: true`），探测结果缓存 60s。
+- 默认配置（`src/host.js` 的 `DEFAULT_CONFIG`，本机 profile 未覆盖，全部按默认）：
+
+```yaml
+- id: dsh-rtk-optimizer
+  name: dsh-rtk-optimizer
+  config:
+    enabled: true
+    mode: suggest              # suggest 附注建议 | rewrite 拒一次并给改写命令
+    guardWhenRtkMissing: true
+    rewriteTimeoutMs: 2000
+    suggestNoteMaxCommands: 1
+    debug: false               # true 会把 rtk 路径诊断塞进工具输出
+    outputCompaction:
+      enabled: true
+      stripAnsi: true
+      readCompaction: false    # read 默认不压缩
+      compactGitOutput: true
+      aggregateTestOutput: true
+      filterBuildOutput: true
+      groupSearchOutput: true
+      maxOutputChars: 30000
+      tailRatio: 0.4
+```
 
 #### 12）图像生成：`dsh-image-gen` 0.13.0（`image-gen`）
 
@@ -694,6 +779,7 @@ Host 拦截器，不注册模型工具，全局挂在两个工具事件上：
 - 凭据：`DSH_IMAGE_GEN_OPENAI_COMPAT_KEY`（存 `.credentials.yaml`），不要把 Key 抄进 patch。
 - 数据目录 `~/.dsh/image-gen/vault`：生成结果与引用索引都在这里，卸载插件不会自动清，删之前先备份（删了历史卡片会丢图）。
 - `openaiCompatEditModel` 留空＝编辑沿用生成模型；`openaiCompatSizes: {}`＝不限制尺寸档。
+- 其余键（`google*`、`openai*`、`saveToWorkspace`、`workspaceFolder`、`vaultEnabled` / `vaultDir`、`showProviderPill`、`requestCache*`、`providerProxies`）都保持默认，只在换通道或要固定落盘目录时才动。
 
 踩坑：
 
@@ -708,6 +794,26 @@ L0（原始对话）→ L1（原子记忆）→ L2（场景块）→ L3（画像
 
 - 数据目录 `~/.dsh/memory`：`memory.db` 是主检索库，`records/`、`scenes/`、`audit/`、`trace/` 是只增不改的 JSONL 事实源。卸载插件不删数据，直接删目录即可。
 - 配置全有默认值，profile 的 `cordis.patch.yml` **没有**覆盖 `dsh-memory`：`family: auto`；`capture.redactSecrets: true`（8 类密钥写成 `[REDACTED:*]`）；`trace.enabled: true`、`retentionDays: 14`；`recall.strategy: hybrid`、`scoreThreshold: 0.3`；`embedding.enabled: false`（默认纯 FTS，可用设置页切本地/远程嵌入源）。
+
+bundle patch 给出的可覆盖键（同 `id` 写顶层裸 patch，**不要**再包一层 `insert:`）：
+
+```yaml
+- id: dsh-memory
+  name: dsh-prime-memory
+  config:
+    family: auto             # 新会话默认档：auto | chat | work
+    dataDir: ''              # 默认 $DSH_HOME/memory
+    capture:
+      redactSecrets: true    # 8 类密钥 → [REDACTED:KIND]；false 回明文
+    trace:
+      enabled: true          # recall/distill 事件按天写 JSONL
+      retentionDays: 14      # 0 = 永久
+      captureContent: false  # true 才存 query 原文（默认只存 chars + sha）
+    llm:
+      provider: ''           # 蒸馏模型路由，空 = 跟随当前默认模型
+      model: ''
+```
+
 - 人格泄露审计默认开、只报告（`audit.autoRetire: false`），结果写 `~/.dsh/memory/audit/persona-leak.json`。
 - `dsh.pluginDependencies` 声明了 `dsh-reference-session-collector`（实装 0.2.28，作为传递依赖躺在 `node_modules`）：它只读扫 `~/.dsh/sessions/**` 投影进 `~/.dsh-reference-session-collector/projection.db`。当前 `bundles` 里没有它、loader 清单也没有它的行、上面那个目录还没生成——**装了但没跑**；要用得 `dsh plugin --profile desktop add dsh-reference-session-collector` 再重启。
 
