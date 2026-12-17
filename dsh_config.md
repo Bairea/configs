@@ -2,7 +2,7 @@
 
 > 记录本机 Windows `desktop` profile 的模型与插件配置。更新日期 2026-12-17。
 > 来源：`~/.dsh/profiles/desktop/cordis.patch.yml`、`package.json`、`pnpm-workspace.yaml`、
-> `~/.dsh/.credentials.yaml`（只看键名）、`dsh plugin --profile desktop list` 以及各插件自带 `cordis.patch.yml`。
+> `~/.dsh/.credentials.yaml`（只看键名）、`dsh plugin --profile desktop list`、`plugin_manager list_plugins` 的行状态以及各插件自带 `cordis.patch.yml`。
 
 ## 0. 本机环境与 profile
 
@@ -11,7 +11,8 @@
 | 系统 | Windows x64 |
 | 桌面版安装目录 | `%LOCALAPPDATA%\Programs\DeepSeek Harness\`（`DeepSeek Harness.exe`） |
 | 宿主版本 | `0.3.0-rc.3`（`dsh --version` 与 exe `FileVersion` 一致；`~/.dsh/dsh-runtimes/dsh-primary-runtime/runtime.json` 的 `desktopVersion` 记为 `0.3.0-rc.2`） |
-| 运行时 | Node `24.22.3`、pnpm `11.28.5`、Python `3.12.14` |
+| 运行时（宿主内置） | Node `24.22.3`、pnpm `11.28.5`、Python `3.12.14`（`runtime.json` 记录，插件安装/构建以它为准） |
+| 运行时（PATH） | Node `24.18.0`（`C:\Program Files\nodejs`）、pnpm `11.7.0`、uv `C:\Users\baizhicong\.local\bin\uv.exe`；PATH 上的 `python` 是 `WindowsApps` 存根，未装 Store 版时直接报错 |
 | 正在用的 profile | **`desktop`** → `C:\Users\baizhicong\.dsh\profiles\desktop\` |
 | 凭据文件 | `~/.dsh/.credentials.yaml`（只存凭据名到值的映射，配置里只写 `apiKeyEnv`） |
 
@@ -300,7 +301,12 @@
 | `agent-preset-registry` | `default: standard`、`selectedDefault: standard` | 默认 agent 预设 |
 | `dsh-web-tools` | 见下方 | 联网工具路由配置 |
 | `plugin-market` | `indexes`: jsDelivr `dsh-plugin-catalog`、`dshopen.org`、`aaamechanic.github.io/dsh-plugin-market` | 插件市场索引源 |
-| `ui-cua` | `enabled: true`、`blockSystemInput: false` | 界面操控（CUA）已启用，不阻断系统输入 |
+| `ui-cua` | `enabled: true`、`blockSystemInput: false` | 内置界面操控（CUA）已启用，不阻断系统输入 |
+| `image-gen` | `provider: openai-compat` + `openaiCompat*` 全套 | 图像生成/编辑插件配置（见 2.4 第 12 节） |
+| `ui-sidebar-documentpreview` | `newFilePreview: true` | 右侧栏文档预览的新建文件预览 |
+| `permission` | `presets`: read-only / workspace-write / danger-full-access；`defaultPreset: danger-full-access` | 会话权限预设，默认完全权限 + 审批不弹 |
+
+`permission` 是这几行里唯一影响安全边界的配置：`defaultPreset: danger-full-access` 对应 `sandbox: danger-full-access` 与 `approval: never`，即新会话默认不弹审批、可写任意路径。想回到"改文件前先问"，把 `defaultPreset` 改成 `workspace-write`（`sandbox: workspace-write`、`approval: ask`）再重启。
 
 `browserskill` 当前配置：
 
@@ -355,6 +361,7 @@
 | `ZY_API_DS_API_KEY` | `zy-api-ds`（当前默认模型） |
 | `OPEN_DESIGN_API_KEY` | `open-design`、`open-design-chat` |
 | `COMMAND_CODE_API_KEY` | `command-code`、`command-code-response` |
+| `DSH_IMAGE_GEN_OPENAI_COMPAT_KEY` | `image-gen` 的 openai-compat 通道（`https://image.yydsapi.uno/v1`） |
 | `WEB_TOOLS_EXA`、`WEB_TOOLS_TAVILY`、`WEB_TOOLS_JINA`、`WEB_TOOLS_FIRECRAWL` | `dsh-web-tools` 各家搜索供应商（插件设置/凭据读取） |
 | `OPENCODE_GO_KEY`、`OPENDESIGN_CONTROL_KEY`、`COMMANDCODE_API_KEY` | 当前 `desktop` profile 的 `cordis.patch.yml` 未直接引用（供其他 profile/插件内部读取的历史键） |
 
@@ -362,7 +369,7 @@
 
 ## 2. 插件（`desktop` profile）
 
-宿主按 `package.json` 的 `dsh.profile.bundles` 加载。当前共 20 个 bundle：9 个内置 `@deepseek-ai/*` + 11 个第三方包（每个第三方包 1 个 bundle；其中 `billion-context` 在 patch 里还会额外 `insert` 出 `bili-native`、`bili-compaction-gate` 两行）。
+宿主按 `package.json` 的 `dsh.profile.bundles` 加载。当前共 21 个 bundle：9 个内置 `@deepseek-ai/*` + 12 个第三方包（每个第三方包 1 个 bundle；其中 `billion-context` 在 patch 里还会额外 `insert` 出 `bili-native`、`bili-compaction-gate` 两行，`dsh-image-gen` 插 `image-gen`、`dsh-prime-memory` 插 `dsh-memory`）。
 
 ### 2.1 内置 bundle（随桌面宿主提供，不在 profile 的 `dependencies` 里）
 
@@ -380,7 +387,7 @@
 
 | 插件包 | 版本 | 行 id（写 `cordis.patch.yml` 时用） | 作用 |
 |--------|------|-----------------------------------|------|
-| `@copylee/dsh-computer-use` | 0.8.0 | `copylee-computer-use` | 看屏幕、点鼠标、敲键盘、开关应用（**仅 Windows**，本机已装） |
+| `@copylee/dsh-computer-use` | 1.2.5 | `copylee-computer-use`（当前**未挂载**） | 看屏幕、点鼠标、敲键盘（**仅 Windows**）；包装着但没进 `bundles`，见 2.4 第 1 节 |
 | `dsh-better-sidebar` | 0.35.1 | `better-sidebar` | 右侧栏：文件树 / 编辑器 / Git / 任务 / 终端 / 底部工作台 |
 | `@changfenhuang/dsh-genui` | 0.18.2 | `genui` | 把 `dsh-ui` 围栏渲染成可交互组件 |
 | `dsh-web-tools` | 0.6.0 | `dsh-web-tools`（并改写 `tool-web` / `web` 行） | 多供应商 `web_search` / `web_fetch` |
@@ -391,6 +398,9 @@
 | `dsh-research` | 0.4.6 | `research-market` | 侧边栏科研插件市场 |
 | `billion-context` | 0.1.219 | `bili-native`、`bili-compaction-gate` | 上下文压缩；接管/关闭默认压缩并调整重试白名单 |
 | `dsh-rtk-optimizer` | 0.1.0 | `dsh-rtk-optimizer` | 对 `bash` 命令给 RTK 改写建议、压缩工具输出，`/rtk` 查看状态 |
+| `dsh-image-gen` | 0.13.0 | `image-gen` | 图像生成/编辑、AI 画布、灵感库、批量生成与 GIF（见 2.4 第 12 节） |
+| `dsh-prime-memory` | 0.34.0 | `dsh-memory` | L0–L3 分层蒸馏记忆 + 一组 `memory_*` 工具（见 2.4 第 13 节） |
+| `dsh-reference-session-collector` | 0.2.28 | —（未挂载） | `dsh-prime-memory` 的传递依赖：会话原文投影进 SQLite/FTS5 |
 
 `package.json` 中的实际依赖写法：
 
@@ -398,13 +408,15 @@
 {
   "dependencies": {
     "@changfenhuang/dsh-genui": "0.18.2",
-    "@copylee/dsh-computer-use": "^0.8.0",
+    "@copylee/dsh-computer-use": "1.2.5",
     "@michengai/dsh-skills-manager": "1.5.15",
     "@wxg-prc-cpg/browser-skill-dsh-plugin": "0.7.0",
     "billion-context": "^0.1.219",
     "dsh-better-sidebar": "0.35.1",
     "dsh-cost-meter": "1.9.117",
+    "dsh-image-gen": "github:shanliuling/dsh-image-gen",
     "dsh-notify-me": "1.28.13",
+    "dsh-prime-memory": "0.34.0",
     "dsh-research": "0.4.6",
     "dsh-rtk-optimizer": "github:sleepinginsummer/dsh-rtk-optimizer",
     "dsh-web-tools": "https://codeload.github.com/A3Boy/dsh-web-tools/tar.gz/refs/tags/v0.6.0"
@@ -412,7 +424,7 @@
 }
 ```
 
-`billion-context` 与 `dsh-web-tools` 不在普通 npm 版本源上（前者走 `allowBuilds` 的 GitHub tarball，后者钉的是 GitHub tag `v0.6.0` 的 tarball）。`pnpm-workspace.yaml` 当前为：
+`billion-context`、`dsh-image-gen`、`dsh-rtk-optimizer` 走 GitHub 源，`dsh-web-tools` 钉的是 GitHub tag `v0.6.0` 的 tarball；只有 `dsh-prime-memory`、`dsh-better-sidebar` 等其余包来自 npm。`pnpm-workspace.yaml` 当前为：
 
 ```yaml
 packages:
@@ -427,9 +439,12 @@ minimumReleaseAgeExclude:
   - dsh-notify-me@1.28.13
 allowBuilds:
   billion-context@https://codeload.github.com/ranxianglei/billion-context/tar.gz/fcc2e848486cc2152e36b6658c517fbfa51ec428: true
+  dsh-image-gen@https://codeload.github.com/shanliuling/dsh-image-gen/tar.gz/1386e951c4b3a3cbb2aad7950470bea9107cfc4f: true
+  "@furongjun1999/dsh-memory@https://codeload.github.com/FuRongJun-1999/dsh-memory/tar.gz/66044ba2e253117c27cbd7706f184d853d98c95d": true
 ```
 
 > 安装新插件时由 CLI 自动维护 `package.json` 的 `dependencies` 与 `dsh.profile.bundles`，pnpm 也可能自动往 `minimumReleaseAgeExclude` / `allowBuilds` 追加条目；这些都不要手改。
+> `allowBuilds` 里的 `@furongjun1999/dsh-memory` 是更早一版 memory 插件留下的条目，当前 `dependencies` 里没有这个包，留着不影响安装。
 
 ### 2.3 安装 / 更新命令（Windows）
 
@@ -441,20 +456,29 @@ dsh plugin --profile desktop add @changfenhuang/dsh-genui@0.18.2
 dsh plugin --profile desktop add dsh-better-sidebar@0.35.1
 dsh plugin --profile desktop add dsh-web-tools
 dsh plugin --profile desktop add dsh-notify-me
-dsh plugin --profile desktop add @copylee/dsh-computer-use@0.8.0
+dsh plugin --profile desktop add dsh-image-gen@latest
+dsh plugin --profile desktop add dsh-prime-memory      # 会连带装上 dsh-reference-session-collector
+dsh plugin --profile desktop add @copylee/dsh-computer-use@1.2.5   # 可选，与内置 CUA 二选一
 dsh plugin --profile desktop update <包名>
 dsh plugin --profile desktop remove <包名>
 ```
 
-每个 bundle 自带的 `cordis.patch.yml` 自行 `insert` 行（如 `better-sidebar`、`genui`、`notify-me`、`dsh-web-tools`、`skills-manager`、`browserskill`、`research-market`、`cost-meter`、`dsh-rtk-optimizer`、`copylee-computer-use`、`bili-native` 等）；**profile 自己的 `cordis.patch.yml` 里不要再写重复的 `insert`**，只在需要覆盖配置时写同 `id` 的条目。
+每个 bundle 自带的 `cordis.patch.yml` 自行 `insert` 行（如 `better-sidebar`、`genui`、`notify-me`、`dsh-web-tools`、`image-gen`、`dsh-memory`、`skills-manager`、`browserskill`、`research-market`、`cost-meter`、`dsh-rtk-optimizer`、`bili-native` 等）；**profile 自己的 `cordis.patch.yml` 里不要再写重复的 `insert`**，只在需要覆盖配置时写同 `id` 的条目。
 
 ### 2.4 各插件说明与踩坑
 
-#### 1）电脑使用：`@copylee/dsh-computer-use` 0.8.0（`copylee-computer-use`）
+#### 1）电脑使用：内置 CUA（`ui-cua` 等）与 `@copylee/dsh-computer-use` 1.2.5
 
-装完直接生效：会话里多出 `computer`、`computer_batch`、`open_application`、`windows`、`ui_elements`、`clipboard`、`switch_display`、`request_access`、`app_skill` 等工具，系统提示里多出 "Computer use (Windows desktop)"。本机为 Windows，已实装；包声明 `"os": ["win32"]`。
+当前会话里的桌面操控是**宿主内置**的一套行，不是第三方插件：
 
-配置项（一般用默认值，`config: {}`）：
+- `ui-cua`（`@deepseek-ai/dsh-cua`，profile patch 里 `enabled: true`、`blockSystemInput: false`）；
+- `cua-provider-registry`（`@deepseek-ai/dsh-computer-use`）、`cua-windows`（`@deepseek-ai/dsh-cua-windows`）、`cua-animations`、`app-cast`、`frame-forwarding`；`cua-macos` 在 Windows 上自动 `disabled`。
+
+对应工具是 `cua_run_code` 与 `cua.getCapabilities()`/窗口级无障碍树那一套（四档中断级别），用法见会话自带的 `computer-use` 技能。`@copylee/dsh-computer-use` 虽然已从 0.8.0 升到 **1.2.5**，但只留在 `package.json` 的 `dependencies`，**没有进 `dsh.profile.bundles`**：loader 清单里没有任何 `copylee-computer-use` 行，所以也不会注册 `computer`、`computer_batch`、`open_application`、`windows`、`ui_elements`、`clipboard` 这套工具（`~/.dsh/computer-use-skills` 只是历史遗留）。
+
+两套工具抢同一类能力（授权模型也不同：内置走四级中断 + `SESSION_LOCKED` 检查，copylee 走 `request_access` 按应用授权），**不要同时启用**。要切回 copylee：`dsh plugin --profile desktop add @copylee/dsh-computer-use@1.2.5`（CLI 会把包补进 `bundles`），重启 DSH；同时把 `ui-cua` 设 `enabled: false`。
+
+若启用 copylee 版本，它的配置项（一般用默认值，`config: {}`）：
 
 ```yaml
 - id: copylee-computer-use
@@ -475,7 +499,7 @@ dsh plugin --profile desktop remove <包名>
 
 踩坑：
 
-- **别装第二个 computer-use 插件**。这类插件都抢同一批工具名（`computer`、`screenshot`…），同时装会互相顶掉甚至加载失败；之前的 `dsh-computer-use-win`、Hermes 之类一定要先停用。
+- **别同时开两套 computer-use**（内置 `cua` + copylee 就算两套）。这类插件都抢同一批工具名（`cua`/`computer`、`screenshot`…），同时装会互相顶掉甚至加载失败；之前的 `dsh-computer-use-win`、Hermes 之类一定要先停用。
 - 默认 `per-app` 审批模式下模型每次要 `request_access` 列应用让你批准；会话权限为"完全权限 / 自动审查"时这一步自动通过。
 - **UAC 弹窗、锁屏、以管理员身份运行的窗口点不动**（Windows UIPI 限制），这不是插件 bug。
 - `nativeHelper` 首次用系统自带 `csc.exe` 编译（约 1 秒，缓存在 `%LOCALAPPDATA%\dsh-computer-use\`）；开了"智能应用控制（Smart App Control）"的机器 `csc` 可能被拦，插件会退回在 PowerShell 里跑 helper，再不行就关掉 `nativeHelper`。
@@ -634,11 +658,72 @@ Host 拦截器，不注册模型工具，全局挂在两个工具事件上：
 - 命令：`/rtk [show|verify|stats|clear-stats|reset|set|help]`，可运行时切 `mode`、`enabled`、`guardWhenRtkMissing`、`readCompaction`。
 - 本机装的是 `github:sleepinginsummer/dsh-rtk-optimizer` 源；`rtk` 未安装时原命令原样执行（`guardWhenRtkMissing: true`），探测结果缓存 60s。
 
+#### 12）图像生成：`dsh-image-gen` 0.13.0（`image-gen`）
+
+从 GitHub 源安装（`github:shanliuling/dsh-image-gen` → tarball `1386e951…`，实装 `0.13.0`），`pnpm-workspace.yaml` 的 `allowBuilds` 里有它的条目。
+
+装完会话里多出这些工具：`generate_image`、`generate_images`（一条消息多条提示词逐张生成）、`edit_image`（支持 `source=canvas_selection` 画布选区、多图参考、GIF 动图、`svg` 输出）、`find_inspiration`（500+ 提示词库，按风格/排版/主题色检索）、`decompose_image_layers`（Seedream 拆层）、`canvas_state`、`view_canvas`（无限画布）；浏览器端有 Studio、多模型对比和 Gallery。支持 `google`、`openai`、`openai-compat`、`seedream`、`dashscope`、`xai`、`comfyui` 与订阅通道（`chatgpt-sub` / `grok-sub` / `google-sub`），既能用 API Key 也能登录订阅账号。
+
+本机配置（profile patch 的 `image-gen` 行；bundle 自带默认是 `provider: google`，这里整块换成 OpenAI 兼容中转）：
+
+```yaml
+- id: image-gen
+  name: dsh-image-gen
+  config:
+    provider: openai-compat
+    openaiCompatLabel: OpenAI 兼容
+    openaiCompatBaseURL: https://image.yydsapi.uno/v1
+    openaiCompatModel: gpt-image-2.6
+    openaiCompatModels:
+      - gpt-image-2.6
+    openaiCompatSupportsGif: true
+    openaiCompatEditModel: ""
+    openaiCompatQuality: ""
+    openaiCompatQualityOptions:
+      - auto
+      - low
+      - medium
+      - high
+    openaiCompatExtraBody: {}
+    openaiCompatEditSizeMode: auto
+    openaiCompatEditFormat: multipart
+    openaiCompatEditExtra: {}
+    openaiCompatSizes: {}
+```
+
+- 凭据：`DSH_IMAGE_GEN_OPENAI_COMPAT_KEY`（存 `.credentials.yaml`），不要把 Key 抄进 patch。
+- 数据目录 `~/.dsh/image-gen/vault`：生成结果与引用索引都在这里，卸载插件不会自动清，删之前先备份（删了历史卡片会丢图）。
+- `openaiCompatEditModel` 留空＝编辑沿用生成模型；`openaiCompatSizes: {}`＝不限制尺寸档。
+
+踩坑：
+
+- 覆盖是**整块替换**：只改一个键也要把 `openaiCompat*` 全套重述，否则质量档/编辑格式回落默认。
+- **OpenAI 兼容中转不一定实现 `/images/edits`**，`edit_image` 直接报错多半是这个原因，换官方通道或支持编辑的中转。
+- `strictImageDownloads` / `requireHostAdmission` 两个安全加固项默认关闭；有 TUN 代理或内网 DNS 的机器别随手打开（要求结果 URL 是公网 HTTPS 443）。
+- 升级用 `dsh plugin --profile desktop update dsh-image-gen`；GitHub 源装出来的版本不会自动跟 npm `@latest`。
+
+#### 13）分层记忆：`dsh-prime-memory` 0.34.0（`dsh-memory`）
+
+L0（原始对话）→ L1（原子记忆）→ L2（场景块）→ L3（画像）四层后台蒸馏，模型每次进步骤前自动召回注入。会话里多出 `memory_search`、`memory_write`、`memory_read_scene`、`memory_slot_list` / `memory_slot_write` / `memory_slot_close`、`memory_room_admin` / `memory_room_review`、`memory_search_graph` / `memory_expand_graph_node`、`memory_receipts`、`memory_conflicts` / `memory_resolve_conflict` / `memory_conflicts_rejected`、`memory_ruminate`、`memory_migrate_workspace_identity`；界面入口是「设置 → 记忆」与输入栏右侧的记忆档位 pill（日常 / 工作 / 智能 / 关闭，默认智能）。
+
+- 数据目录 `~/.dsh/memory`：`memory.db` 是主检索库，`records/`、`scenes/`、`audit/`、`trace/` 是只增不改的 JSONL 事实源。卸载插件不删数据，直接删目录即可。
+- 配置全有默认值，profile 的 `cordis.patch.yml` **没有**覆盖 `dsh-memory`：`family: auto`；`capture.redactSecrets: true`（8 类密钥写成 `[REDACTED:*]`）；`trace.enabled: true`、`retentionDays: 14`；`recall.strategy: hybrid`、`scoreThreshold: 0.3`；`embedding.enabled: false`（默认纯 FTS，可用设置页切本地/远程嵌入源）。
+- 人格泄露审计默认开、只报告（`audit.autoRetire: false`），结果写 `~/.dsh/memory/audit/persona-leak.json`。
+- `dsh.pluginDependencies` 声明了 `dsh-reference-session-collector`（实装 0.2.28，作为传递依赖躺在 `node_modules`）：它只读扫 `~/.dsh/sessions/**` 投影进 `~/.dsh-reference-session-collector/projection.db`。当前 `bundles` 里没有它、loader 清单也没有它的行、上面那个目录还没生成——**装了但没跑**；要用得 `dsh plugin --profile desktop add dsh-reference-session-collector` 再重启。
+
+踩坑：
+
+- `memory_slot_write`、`memory_ruminate`、`memory_room_admin`、`memory_migrate_workspace_identity` 等写操作要"高权限模式"；本机默认预设就是 `danger-full-access`（见 1.3 的 `permission`），所以可用。
+- L1 抽取与召回都走 `ctx.llm`，与当前默认模型共用额度；慢 TTFT 模型下蒸馏会拖长回合，必要时在设置页配蒸馏模型路由（`llm.provider` / `llm.model`）。
+- 它和 `billion-context` 都会改写发给模型的历史：排查"模型忘了刚才说的话"要同时看记忆召回与压缩块。
+- 别再装第二套 memory 插件，`memory_*` 工具名会撞。
+
 ### 2.5 通用踩坑
 
 - **装完宿主侧立刻生效，客户端要硬刷新**：桌面窗口里按 `Ctrl+Shift+R`（或重启应用），否则已打开的页面看不到新插件（尤其 better-sidebar / genui / computer-use 的设置卡）。
 - **改了 `cordis.patch.yml` 要重启 DSH**；界面里的设置项是热写入（volatile），保存即生效，不用重启。
-- **命令行认 entry id，不认包名**：用 agent 的 plugin 管理工具做 `set_plugin` / 停用时，`target` 要写 `include:copylee-computer-use`、`include:genui`、`include:better-sidebar`、`include:dsh-web-tools`、`include:browserskill` 等（来自各 bundle 的 `insert` 行 id）。
+- **命令行认 entry id，不认包名**：用 agent 的 plugin 管理工具做 `set_plugin` / 停用时，`target` 要写 `include:genui`、`include:better-sidebar`、`include:dsh-web-tools`、`include:browserskill`、`include:image-gen`、`include:dsh-memory` 等（来自各 bundle 的 `insert` 行 id）；`copylee-computer-use` 当前不在清单里，写它不会有任何效果。
+- **`dsh plugin add` 只把包放进 `dependencies`/`bundles`，传递依赖不会自动挂载**：`dsh-prime-memory` 拉来的 `dsh-reference-session-collector` 就是这样只装不跑，要用必须自己再 `add` 一次。
 - **插件"装了但没反应"先查三件事**：宿主版本是否满足插件 `engines.dsh`、profile 是不是 `desktop`、页面有没有刷新。
 - 同 `id` 的 patch 条目会**整块替换** `config`（不深合并）；改任何插件配置前先看它 bundle 自带的 `cordis.patch.yml`，把要保留的键全部重述。
 - 代理环境下 `github:` 依赖可能拉不动：`dsh-web-tools` / `dsh-rtk-optimizer` / `billion-context` 都走 GitHub，先配好 pnpm/HTTP_PROXY（见 `dev_env.md` 的代理章节）再装。
