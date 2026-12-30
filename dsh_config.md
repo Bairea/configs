@@ -1059,12 +1059,12 @@ bundle patch 默认配置（本机 profile 未覆盖，按默认）：
 | 行 id | 预设 id | 显示名 | 排序 | 说明 |
 |-------|---------|--------|------|------|
 | `preset-astra-agent` | `astra-agent` | Astra | 6 | 类 Astra 的通用 agent，保留终端、文件、技能、子代理、定时任务与记忆等完整能力 |
-| `preset-astra-chat` | `astra-chat` | Astra Chat | 7 | 偏对话的轻量预设：只开放联网与记忆工具，写作风格更克制 |
+| `preset-astra-chat` | `astra-chat` | Astra Chat | 7 | 偏对话的轻量预设：开放联网、记忆与文件读写工具，写作风格更克制 |
 
 - 现有内置预设排序 1–5（`standard`、`chat`、`ptc`、`minimal`、`cordis`），两个新预设排在 6、7；`agent-preset-registry` 的默认值仍是 `standard`，需要手动在预设选择器里切到 Astra / Astra Chat。
 - `astra-agent` 的工具集与 `standard` 对齐：persona（大段中文 Astra 提示词）、progress-updates、agent-instructions（`maxBytes: 65536`）、time-context、按平台二选一的 `tool-bash` / `tool-pwsh`、`tool-fs`、`tool-fs-search`（`sampleOverCapGlobResults: false`）、`tool-jobs`、`tool-schedule`、`skill-filesystem` + `tool-skill`、`command-goal` + `tool-goal`、planning 组（`plan-mode`）、compaction 组（`compaction-basic` + `command-compact` + `tool-result-pruner`：`thresholdChars: 8192` / `headChars: 4096` / `tailChars: 1024`）、`tool-subagent-control`（`interrupt: false`）、`tool-subagent`（`provider: spawn`，`modelSelection` / `modelDiscovery: true`）、`tool-subagent-fork`（`provider: fork`）、`tool-ask-user`、`tool-todo`（`allowParallelInProgress: true`）、`tool-web`（`fetch: true`、`searchTimeoutMs: 60000`）、`tool-cordis`、`present`、`tool-document`、`tool-plugin-manager`（`disabled: !!js "!ctx.get('profileContext')"`）、`tool-plugin-market`（`disabled: true`）。
-- `astra-chat` 只挂：persona（`complete: true`，独占系统提示词段）、`optional-working-directory-context`（`required: false`）、`latest-reminder`、`tool-registry-native`（allow 仅 `[web_search, web_fetch, memory_search, conversation_search, memory_read_scene, memory_write]`）、`tool-web`（`fetch: true`、`searchTimeoutMs: 60000`）、compaction 组（`compaction-basic` + `command-compact`）。没有终端、文件读写、代码执行、子代理、计划与定时任务工具。
-- 两个预设都依赖宿主提供的记忆工具（`dsh-prime-memory`）与联网工具；`tool-registry-native` 的 allow 列表里若写了未安装的插件工具名，对应工具就不存在，不会报错。
+- `astra-chat` 只挂：persona（`complete: true`，独占系统提示词段）、`optional-working-directory-context`（`required: false`）、`latest-reminder`、`tool-registry-native`（allow 仅 `[web_search, web_fetch, memory_search, conversation_search, memory_read_scene, memory_write, read, read_image, write, edit, apply_patch, glob, grep]`）、`tool-web`（`fetch: true`、`searchTimeoutMs: 60000`）、`tool-fs`（提供 `read`、`read_image`、`write`、`edit`、`apply_patch`）、`tool-fs-search`（提供 `glob`、`grep`，`sampleOverCapGlobResults: false`）、compaction 组（`compaction-basic` + `command-compact`）。没有终端、代码执行、子代理、计划与定时任务工具。
+- 两个预设都依赖宿主提供的记忆工具（`dsh-prime-memory`）与联网工具；`tool-registry-native` 的 allow 列表里若写了未安装的插件工具名，对应工具就不存在，不会报错。`astra-chat` 的 `read_image` 还要求所选模型声明支持图片输入并且附件存储已挂载，纯文本模型调用会报 `MODEL_DOES_NOT_SUPPORT_IMAGES`。
 - `billion-context` 的 gate 会在加载期把预设内部的 `compaction-basic` / `command-compact` 禁用（见 2.4 第 10 节），所以启用 bili 时这两个预设的压缩由 bili 接管，不冲突。
 - **本机安装方式**：`dependencies` 里是 `"@local/dsh-astra-chat-preset": "link:D:/Desktopfile/chores/dsh-dev/dsh-astra-chat-preset"`（软链到开发目录）。`link:` 路径只在本机有效，且不会打包/解析 peer 资源。
 - **其他设备复现（推荐用 `file:`）**：
@@ -1083,7 +1083,7 @@ bundle patch 默认配置（本机 profile 未覆盖，按默认）：
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Astra 预设包：通用 agent「Astra」保留 standard 的终端、文件与工具能力；轻量对话预设「Astra Chat」仅开放联网与记忆工具。",
+  "description": "Astra 预设包：通用 agent「Astra」保留 standard 的终端、文件与工具能力；轻量对话预设「Astra Chat」开放联网、记忆与文件读写工具。",
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
@@ -1092,15 +1092,15 @@ bundle patch 默认配置（本机 profile 未覆盖，按默认）：
 }
 ```
 
-预设包的完整 `cordis.patch.yml`（308 行，原样照抄即可）：
+预设包的完整 `cordis.patch.yml`（319 行，原样照抄即可）：
 
 ```yaml
 # Astra presets bundle: two `@deepseek-ai/dsh-agent-preset` declarations inserted
 # after the web patch, both sharing the host-provided memory plugin.
 # - preset-astra-agent     -> 通用 agent「Astra」：保留 standard 的终端、文件、
 #   搜索、联网、技能、计划、子代理等完整工具集，人格为改写后的 Astra 提示词。
-# - preset-astra-chat      -> 轻量对话 agent「Astra Chat」：工具注册器只放行联网
-#   与记忆工具，人设前缀在完整模式下独占系统提示词段，强化写作风格约束。
+# - preset-astra-chat      -> 轻量对话 agent「Astra Chat」：工具注册器只放行联网、
+#   记忆与文件工具，人设前缀在完整模式下独占系统提示词段，强化写作风格约束。
 - insert:
     - id: preset-astra-agent
       name: '@deepseek-ai/dsh-agent-preset'
@@ -1326,14 +1326,14 @@ bundle patch 默认配置（本机 profile 未覆盖，按默认）：
             disabled: true
 
 # Astra Chat (lite): 偏对话的轻量预设。persona 用完整模式独占系统提示词段，
-# tool-registry-native 只放行联网与记忆工具，运行时上下文保留以继续注入记忆画像。
+# tool-registry-native 只放行联网、记忆与文件工具，运行时上下文保留以继续注入记忆画像。
 - insert:
     - id: preset-astra-chat
       name: '@deepseek-ai/dsh-agent-preset'
       config:
         id: astra-chat
         name: Astra Chat
-        description: 偏对话的轻量预设：仅开放联网与记忆工具，写作风格更克制。
+        description: 偏对话的轻量预设：开放联网、记忆与文件读写工具，写作风格更克制。
         order: 7
         plugins:
           - id: persona
@@ -1360,11 +1360,16 @@ bundle patch 默认配置（本机 profile 未覆盖，按默认）：
 
                 # 过程沟通与最终回答
 
-                需要联网或查记忆时，开始前用一两句话说明要做什么；有发现或方向变化时简短同步一次，不必逐个播报工具调用。最终回答要自包含：结论是什么、依据是什么，还有什么没查到或没做完。不要把推理草稿写进回复，也不要只在过程更新里交代问题。
+                需要联网、查记忆或读写文件时，开始前用一两句话说明要做什么；有发现或方向变化时简短同步一次，不必逐个播报工具调用。最终回答要自包含：结论是什么、依据是什么，还有什么没查到或没做完。不要把推理草稿写进回复，也不要只在过程更新里交代问题。
 
                 # 能力范围
 
-                这个预设只提供联网工具（web_search 搜索、web_fetch 抓取网页）和记忆工具（memory_search 检索长期记忆、conversation_search 检索历史对话、memory_read_scene 读取场景详情、memory_write 写入记忆）。没有终端、文件读写、代码执行、子代理、计划与定时任务工具。遇到需要跑命令、改文件或做工程任务时，说明这超出了当前预设并建议切换到 Astra 预设，不要假装完成。
+                这个预设提供联网工具（web_search 搜索、web_fetch 抓取网页）、记忆工具（memory_search 检索长期记忆、conversation_search 检索历史对话、memory_read_scene 读取场景详情、memory_write 写入记忆）和文件工具（read 读取文本文件、read_image 读取图片、write 写入文件、edit 编辑文件、apply_patch 多文件补丁、glob 与 grep 查找文件）。没有终端、代码执行、子代理、计划与定时任务工具。需要跑命令或做工程任务时，说明这超出了当前预设并建议切换到 Astra 预设，不要假装完成。
+
+                # 文件
+
+                - 修改文件前先读。大范围改动优先用补丁，而不是多次零散编辑。
+                - 路径用绝对路径或相对工作目录的路径。提到已有文件时用 Markdown 链接指向它。
 
                 # 记忆
 
@@ -1387,12 +1392,18 @@ bundle patch 默认配置（本机 profile 未覆盖，按默认）：
           - id: tool-registry-native
             name: '@deepseek-ai/dsh-tool-registry-native'
             config:
-              allow: [web_search, web_fetch, memory_search, conversation_search, memory_read_scene, memory_write]
+              allow: [web_search, web_fetch, memory_search, conversation_search, memory_read_scene, memory_write, read, read_image, write, edit, apply_patch, glob, grep]
           - id: tool-web
             name: '@deepseek-ai/dsh-tool-web'
             config:
               fetch: true
               searchTimeoutMs: 60000
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
           - id: compaction
             name: cordis:group
             group: true
@@ -1428,7 +1439,7 @@ bundle patch 默认配置（本机 profile 未覆盖，按默认）：
 5. **写 `cordis.patch.yml`**：按 1.1–1.4 的块写模型供应商（`llm-pi-ai` 九家）、默认模型（`agent-default-model`）、界面设置、`permission`、`image-gen`、`dsh-web-tools`、`dsh-memory`、`auxiliary-model`（**把悬空的 `deepseek-v4.1-flash-1214` 改成 `deepseek-v4.1-flash` 或用 `automatic`**）。
 6. **写凭据**：在 `~/.dsh/.credentials.yaml` 的 `refs` 下补齐 1.5 表里的键名与各自的值（文档不记值）。
 7. **补 `pnpm-workspace.yaml`**：一般由 pnpm 自动维护；若手工搭建，照抄 2.2 的 `minimumReleaseAgeExclude` / `allowBuilds` 块。
-8. **重启并验证**：重启桌面版 → `Ctrl+Shift+R` 硬刷新 → 预设选择器出现 Astra / Astra Chat → `设置 → 定时任务`、`插件 → 更多 → 时间线`、`设置 → 记忆` 各入口可见 → 发一条消息确认 `web_search` / 记忆工具按预设生效。
+8. **重启并验证**：重启桌面版 → `Ctrl+Shift+R` 硬刷新 → 预设选择器出现 Astra / Astra Chat → `设置 → 定时任务`、`插件 → 更多 → 时间线`、`设置 → 记忆` 各入口可见 → 发一条消息确认 `web_search` / 记忆 / 文件工具按预设生效。
 
 ## 4. 本机待处理项（记录，不代为修改）
 
